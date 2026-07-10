@@ -5,9 +5,6 @@ import { Calendar, MapPin, Clock, Car, Accessibility, ShieldCheck, Heart, Music,
 import { useSiteSettings } from "@/lib/site-content";
 import { dbQuery } from "@/lib/db";
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const SUPABASE_ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-
 type ScheduleRow = { id: string; day: "saturday" | "sunday"; start_time: string; end_time: string | null; title: string; area: string | null };
 const DEFAULT_MEMORIES = ["/assets/memory-1.jpg","/assets/memory-2.jpg","/assets/memory-3.jpg","/assets/memory-4.jpg","/assets/memory-5.jpg","/assets/memory-6.jpg"];
 
@@ -18,27 +15,16 @@ export default function FestivalPage() {
 
   useEffect(() => {
     dbQuery<ScheduleRow>({ table: "festival_schedule", order: { col: "day" } }).then(setSchedule);
-
-    // Load from storage via REST API using anon key (public bucket — no auth needed)
-    if (!SUPABASE_URL || !SUPABASE_ANON) return;
-    fetch(`${SUPABASE_URL}/storage/v1/object/list/festival-memories`, {
+    fetch("/api/storage-list", {
       method: "POST",
-      headers: {
-        "apikey": SUPABASE_ANON,
-        "Authorization": `Bearer ${SUPABASE_ANON}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ limit: 100, offset: 0, prefix: "", sortBy: { column: "created_at", order: "desc" } }),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bucket: "festival-memories", limit: 100 }),
     })
       .then(r => r.json())
-      .then((data: any[]) => {
-        if (!Array.isArray(data) || data.length === 0) return;
-        const urls = data
-          .filter(f => f.name && f.name !== ".emptyFolderPlaceholder")
-          .map(f => `${SUPABASE_URL}/storage/v1/object/public/festival-memories/${f.name}`);
-        if (urls.length > 0) setMemories(urls);
+      .then(json => {
+        if (json.files && json.files.length > 0) setMemories(json.files.map((f: any) => f.url));
       })
-      .catch(() => {/* keep defaults */});
+      .catch(() => {});
   }, []);
 
   const visitCards = [

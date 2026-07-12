@@ -144,13 +144,19 @@ export default function FestivalPage() {
           <p style={{ marginTop: "0.75rem", color: "var(--muted-foreground)" }}>{s.festival_memories_body || "A glimpse of the joy, culture, and community from previous NUFF festivals."}</p>
         </div>
         <div style={{ columns: "2 200px", gap: "1rem" }}>
-          {memories.map((src, i) => (
-            <div key={i} style={{ marginBottom: "1rem", breakInside: "avoid", borderRadius: "1rem", overflow: "hidden", border: "1px solid var(--border)", boxShadow: "var(--shadow-soft)" }}>
-              <img src={src} alt={`NUFF memory ${i + 1}`} loading="lazy" decoding="async" style={{ width: "100%", height: "auto", display: "block", transition: "transform 0.5s" }}
-                onMouseEnter={e => (e.currentTarget as any).style.transform = "scale(1.02)"}
-                onMouseLeave={e => (e.currentTarget as any).style.transform = "scale(1)"} />
-            </div>
-          ))}
+          {memories.map((src, i) => {
+            // Use Supabase image transform to resize/compress on-the-fly
+            const optimized = src.includes("supabase.co/storage")
+              ? `${src}?width=800&quality=75&resize=contain`
+              : src;
+            return (
+              <div key={i} style={{ marginBottom: "1rem", breakInside: "avoid", borderRadius: "1rem", overflow: "hidden", border: "1px solid var(--border)", boxShadow: "var(--shadow-soft)" }}>
+                <img src={optimized} alt={`NUFF memory ${i + 1}`} loading="lazy" decoding="async" style={{ width: "100%", height: "auto", display: "block", transition: "transform 0.5s" }}
+                  onMouseEnter={e => (e.currentTarget as any).style.transform = "scale(1.02)"}
+                  onMouseLeave={e => (e.currentTarget as any).style.transform = "scale(1)"} />
+              </div>
+            );
+          })}
         </div>
       </section>
     </>

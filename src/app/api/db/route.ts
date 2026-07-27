@@ -89,7 +89,11 @@ export async function POST(req: NextRequest) {
     }
 
     const data = await res.json();
-    return NextResponse.json({ data: Array.isArray(data) ? data : [] });
+    const CACHEABLE = new Set(["festival_schedule","sponsors","merch_products","performers","volunteer_shifts"]);
+    const headers = CACHEABLE.has(table)
+      ? { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" }
+      : { "Cache-Control": "no-store" };
+    return NextResponse.json({ data: Array.isArray(data) ? data : [] }, { headers });
   } catch (e: any) {
     console.error("[db proxy] catch:", e.message);
     return NextResponse.json({ data: [], error: "Server error" });

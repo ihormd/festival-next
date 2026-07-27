@@ -8,13 +8,18 @@ import { dbQuery } from "@/lib/db";
 type ScheduleRow = { id: string; day: "saturday" | "sunday"; start_time: string; end_time: string | null; title: string; area: string | null };
 const DEFAULT_MEMORIES = ["/assets/memory-1.jpg","/assets/memory-2.jpg","/assets/memory-3.jpg","/assets/memory-4.jpg","/assets/memory-5.jpg","/assets/memory-6.jpg"];
 
+const PAGE_SIZE = 6;
+
 export default function FestivalPage() {
   const s = useSiteSettings();
   const [schedule, setSchedule] = useState<ScheduleRow[]>([]);
-  const [memories, setMemories] = useState<string[]>(DEFAULT_MEMORIES);
+  const [memories, setMemories] = useState<string[]>([]);
+  const [allMemories, setAllMemories] = useState<string[]>([]);
+  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
-    dbQuery<ScheduleRow>({ table: "festival_schedule", order: { col: "day" } }).then(setSchedule);
+    dbQuery<ScheduleRow>({ table: "festival_schedule", select: "id,day,start_time,end_time,title,area", order: { col: "day" } }).then(setSchedule);
     fetch("/api/storage-list", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -22,10 +27,24 @@ export default function FestivalPage() {
     })
       .then(r => r.json())
       .then(json => {
-        if (json.files && json.files.length > 0) setMemories(json.files.map((f: any) => f.url));
+        const files: string[] = json.files?.length > 0
+          ? json.files.map((f: any) => f.url)
+          : DEFAULT_MEMORIES;
+        setAllMemories(files);
+        setMemories(files.slice(0, PAGE_SIZE));
       })
-      .catch(() => {});
+      .catch(() => { setAllMemories(DEFAULT_MEMORIES); setMemories(DEFAULT_MEMORIES.slice(0, PAGE_SIZE)); });
   }, []);
+
+  const loadMore = () => {
+    setLoadingMore(true);
+    const nextPage = page + 1;
+    setMemories(allMemories.slice(0, nextPage * PAGE_SIZE));
+    setPage(nextPage);
+    setLoadingMore(false);
+  };
+
+  const hasMore = memories.length < allMemories.length;
 
   const visitCards = [
     { icon: Calendar, title: s.festival_visit_dates_title || "Dates", body: s.festival_visit_dates_body || "July 11–12, 2026" },
@@ -145,7 +164,6 @@ export default function FestivalPage() {
         </div>
         <div style={{ columns: "2 200px", gap: "1rem" }}>
           {memories.map((src, i) => {
-            // Use Supabase image transform to resize/compress on-the-fly
             const optimized = src.includes("supabase.co/storage")
               ? `${src}?width=800&quality=75&resize=contain`
               : src;
@@ -158,6 +176,16 @@ export default function FestivalPage() {
             );
           })}
         </div>
+        {hasMore && (
+          <div style={{ textAlign: "center", marginTop: "2rem" }}>
+            <button onClick={loadMore} disabled={loadingMore}
+              style={{ padding: "0.75rem 2rem", borderRadius: "9999px", border: "1px solid var(--primary)", background: "none", color: "var(--primary)", cursor: "pointer", fontSize: "0.95rem", fontWeight: 600, fontFamily: "Montserrat, sans-serif", transition: "all 0.2s" }}
+              onMouseEnter={e => { (e.currentTarget as any).style.background = "var(--primary)"; (e.currentTarget as any).style.color = "white"; }}
+              onMouseLeave={e => { (e.currentTarget as any).style.background = "none"; (e.currentTarget as any).style.color = "var(--primary)"; }}>
+              {loadingMore ? "Loading…" : `Show more (${allMemories.length - memories.length} remaining)`}
+            </button>
+          </div>
+        )}
       </section>
     </>
   );

@@ -4,6 +4,18 @@ import { Resend } from "resend";
 const ADMIN_EMAIL = process.env.ADMIN_NOTIFICATION_EMAIL || "ihor.m.dorosh@gmail.com";
 const FROM_EMAIL = "NUFF Website <onboarding@resend.dev>";
 
+// SECURITY: this endpoint is public (called from client forms before/alongside a Supabase
+// insert) and sends email via Resend on every call, with no link to the form's Turnstile
+// check — that check only happens client-side in the browser, so anyone can POST here
+// directly to spam the admin inbox / burn Resend quota. This per-instance, in-memory limiter
+// is a stopgap: it does NOT share state across serverless instances on Vercel, so a
+// determined sender can still get well above this limit by hitting different instances.
+// A durable fix needs either a shared store (Supabase table / Upstash) or passing the
+// Turnstile token through to this route and re-verifying it here before sending.
+const notifyHits = new Map<string, number[]>();
+const NOTIFY_LIMIT = 10;
+const NOTIFY_WINDOW = 60 * 60 * 1000; // 1 hour
+
 type NotifyType = "contact" | "vendor_application" | "artist_application" | "volunteer_application" | "sponsorship_inquiry" | "vendor_booking";
 
 const TITLES: Record<NotifyType, string> = {
@@ -27,6 +39,14 @@ function renderRows(data: Record<string, any>) {
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    const now = Date.now();
+    const hits = (notifyHits.get(ip) || []).filter(t => now - t < NOTIFY_WINDOW);
+    if (hits.length >= NOTIFY_LIMIT) {
+      return NextResponse.json({ ok: false, error: "Too many requests. Try again later." }, { status: 429 });
+    }
+    notifyHits.set(ip, [...hits, now]);
+
     if (!process.env.RESEND_API_KEY) {
       console.error("[notify] RESEND_API_KEY not set");
       return NextResponse.json({ ok: false, error: "Email not configured" });
